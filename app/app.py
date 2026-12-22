@@ -31,111 +31,111 @@ def load_artifacts():
 model, scaler, category_maps, X_train, FEATURE_NAMES = load_artifacts()
 
 
-DROPDOWN_MAPS = {
-    "rbc": {"Normal": 1, "Abnormal": 0},
-    "pc": {"Normal": 0, "Abnormal": 1},
-    "pcc": {"Not present": 0, "Present": 1},
-    "ba": {"Not present": 0, "Present": 1},
-    "htn": {"No": 0, "Yes": 1},
-    "dm": {"No": 0, "Yes": 1},
-    "cad": {"No": 0, "Yes": 1},
-    "appet": {"Good": 1, "Poor": 0},
-    "pe": {"No": 0, "Yes": 1},
-    "ane": {"No": 0, "Yes": 1},
-    
+# Dropdown label -> raw category string used in the training data.
+# The integer code fed to the model is looked up in the saved category_maps
+# (pandas category codes, alphabetical: e.g. rbc -> ['abnormal', 'nan', 'normal']),
+# so the app always matches the encoding the model was trained on.
+DROPDOWN_OPTIONS = {
+    "rbc": {"Normal": "normal", "Abnormal": "abnormal"},
+    "pc": {"Normal": "normal", "Abnormal": "abnormal"},
+    "pcc": {"Not present": "notpresent", "Present": "present"},
+    "ba": {"Not present": "notpresent", "Present": "present"},
+    "htn": {"No": "no", "Yes": "yes"},
+    "dm": {"No": "no", "Yes": "yes"},
+    "cad": {"No": "no", "Yes": "yes"},
+    "appet": {"Good": "good", "Poor": "poor"},
+    "pe": {"No": "no", "Yes": "yes"},
+    "ane": {"No": "no", "Yes": "yes"},
 }
+
+
+def encode_category(feature: str, label: str) -> int:
+    raw = DROPDOWN_OPTIONS[feature][label]
+    return category_maps[feature].index(raw)
 
 
 SAMPLE_HEALTHY = {
     "age": 35, "bp": 118, "sg": 1.025, "al": 0, "su": 0,
     "bgr": 90, "bu": 20, "sc": 0.8, "sod": 140, "pot": 4.5,
-    "hemo": 15.0, "pcv": 45, "wc": 7500, "rc": 5.0, "rbc": 1,
-    "pc": 0, "pcc": 0, "ba": 0, "htn": 0, "dm": 0, "cad": 0,
-    "appet": 1, "pe": 0, "ane": 0
+    "hemo": 15.0, "pcv": 45, "wc": 7500, "rc": 5.0,
+    "rbc": "Normal", "pc": "Normal", "pcc": "Not present", "ba": "Not present",
+    "htn": "No", "dm": "No", "cad": "No", "appet": "Good", "pe": "No", "ane": "No",
 }
 
 SAMPLE_CKD = {
     "age": 65, "bp": 150, "sg": 1.005, "al": 3, "su": 1,
     "bgr": 180, "bu": 120, "sc": 4.5, "sod": 130, "pot": 5.2,
-    "hemo": 8.0, "pcv": 25, "wc": 12000, "rc": 3.0, "rbc": 0,
-    "pc": 1, "pcc": 1, "ba": 1, "htn": 1, "dm": 1, "cad": 1,
-    "appet": 0, "pe": 1, "ane": 1
+    "hemo": 8.0, "pcv": 25, "wc": 12000, "rc": 3.0,
+    "rbc": "Abnormal", "pc": "Abnormal", "pcc": "Present", "ba": "Present",
+    "htn": "Yes", "dm": "Yes", "cad": "Yes", "appet": "Poor", "pe": "Yes", "ane": "Yes",
 }
+
+
+def load_sample(sample: dict) -> None:
+    for k, v in sample.items():
+        st.session_state[k] = v
+
+
+# Initialise widget state once so every widget is driven by its key.
+for _k, _v in SAMPLE_HEALTHY.items():
+    st.session_state.setdefault(_k, _v)
 
 
 st.sidebar.title("Patient Input")
 st.sidebar.markdown("**Quick samples**")
-if st.sidebar.button("Load healthy sample"):
-    for k, v in SAMPLE_HEALTHY.items():
-        st.session_state[k] = v
-if st.sidebar.button("Load CKD-positive sample"):
-    for k, v in SAMPLE_CKD.items():
-        st.session_state[k] = v
+st.sidebar.button("Load healthy sample", on_click=load_sample, args=(SAMPLE_HEALTHY,))
+st.sidebar.button("Load CKD-positive sample", on_click=load_sample, args=(SAMPLE_CKD,))
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("## Patient Profile")
-age = st.sidebar.slider("Age", min_value=1, max_value=100, value=int(st.session_state.get("age", 35)))
-bp = st.sidebar.slider("Blood Pressure (mmHg)", min_value=50, max_value=220, value=int(st.session_state.get("bp", 118)))
-appet_choice = st.sidebar.selectbox("Appetite", ["Good", "Poor"], index=0 if st.session_state.get("appet", 1) == 1 else 1)
+age = st.sidebar.slider("Age", min_value=1, max_value=100, key="age")
+bp = st.sidebar.slider("Blood Pressure (mmHg)", min_value=50, max_value=220, key="bp")
+appet_choice = st.sidebar.selectbox("Appetite", list(DROPDOWN_OPTIONS["appet"]), key="appet")
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("## Kidney Function")
-sg = st.sidebar.slider("Specific Gravity (sg)", min_value=1.000, max_value=1.030, value=float(st.session_state.get("sg", 1.025)), step=0.001, format="%.3f")
-al = st.sidebar.slider("Albumin (al) [urine]", min_value=0, max_value=5, value=int(st.session_state.get("al", 0)))
-su = st.sidebar.slider("Sugar (su) [urine]", min_value=0, max_value=5, value=int(st.session_state.get("su", 0)))
-sc = st.sidebar.slider("Serum creatinine (sc)", min_value=0.5, max_value=15.0, value=float(st.session_state.get("sc", 1.0)), step=0.1)
-bu = st.sidebar.slider("Blood urea (bu)", min_value=5, max_value=300, value=int(st.session_state.get("bu", 20)))
-pcv = st.sidebar.slider("PCV (%)", min_value=10, max_value=60, value=int(st.session_state.get("pcv", 45)))
-hemo = st.sidebar.slider("Hemoglobin (hemo)", min_value=5.0, max_value=20.0, value=float(st.session_state.get("hemo", 15.0)), step=0.1)
-rc = st.sidebar.slider("RBC count (rc)", min_value=1.0, max_value=6.0, value=float(st.session_state.get("rc", 5.0)), step=0.1)
-rbc_choice = st.sidebar.selectbox("RBC (microscopy)", ["Normal", "Abnormal"], index=0)
+sg = st.sidebar.slider("Specific Gravity (sg)", min_value=1.000, max_value=1.030, step=0.001, format="%.3f", key="sg")
+al = st.sidebar.slider("Albumin (al) [urine]", min_value=0, max_value=5, key="al")
+su = st.sidebar.slider("Sugar (su) [urine]", min_value=0, max_value=5, key="su")
+sc = st.sidebar.slider("Serum creatinine (sc)", min_value=0.5, max_value=15.0, step=0.1, key="sc")
+bu = st.sidebar.slider("Blood urea (bu)", min_value=5, max_value=300, key="bu")
+pcv = st.sidebar.slider("PCV (%)", min_value=10, max_value=60, key="pcv")
+hemo = st.sidebar.slider("Hemoglobin (hemo)", min_value=5.0, max_value=20.0, step=0.1, key="hemo")
+rc = st.sidebar.slider("RBC count (rc)", min_value=1.0, max_value=6.0, step=0.1, key="rc")
+rbc_choice = st.sidebar.selectbox("RBC (microscopy)", list(DROPDOWN_OPTIONS["rbc"]), key="rbc")
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("## Electrolytes")
-sod = st.sidebar.slider("Sodium (sod)", min_value=100, max_value=160, value=int(st.session_state.get("sod", 140)))
-pot = st.sidebar.slider("Potassium (pot)", min_value=2.0, max_value=8.0, value=float(st.session_state.get("pot", 4.5)), step=0.1)
+sod = st.sidebar.slider("Sodium (sod)", min_value=100, max_value=160, key="sod")
+pot = st.sidebar.slider("Potassium (pot)", min_value=2.0, max_value=8.0, step=0.1, key="pot")
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("## Comorbidities")
-dm_choice = st.sidebar.selectbox("Diabetes (dm)", ["No", "Yes"], index=0)
-htn_choice = st.sidebar.selectbox("Hypertension (htn)", ["No", "Yes"], index=0)
-cad_choice = st.sidebar.selectbox("Coronary artery disease (cad)", ["No", "Yes"], index=0)
-ane_choice = st.sidebar.selectbox("Anemia (ane)", ["No", "Yes"], index=0)
+dm_choice = st.sidebar.selectbox("Diabetes (dm)", list(DROPDOWN_OPTIONS["dm"]), key="dm")
+htn_choice = st.sidebar.selectbox("Hypertension (htn)", list(DROPDOWN_OPTIONS["htn"]), key="htn")
+cad_choice = st.sidebar.selectbox("Coronary artery disease (cad)", list(DROPDOWN_OPTIONS["cad"]), key="cad")
+ane_choice = st.sidebar.selectbox("Anemia (ane)", list(DROPDOWN_OPTIONS["ane"]), key="ane")
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("## Urine Examination")
-pc_choice = st.sidebar.selectbox("Pus cell (pc)", ["Normal", "Abnormal"], index=0)
-pcc_choice = st.sidebar.selectbox("Pus cell clumps (pcc)", ["Not present", "Present"], index=0)
-ba_choice = st.sidebar.selectbox("Bacteria (ba)", ["Not present", "Present"], index=0)
-pe_choice = st.sidebar.selectbox("Pedal edema (pe)", ["No", "Yes"], index=0)
+pc_choice = st.sidebar.selectbox("Pus cell (pc)", list(DROPDOWN_OPTIONS["pc"]), key="pc")
+pcc_choice = st.sidebar.selectbox("Pus cell clumps (pcc)", list(DROPDOWN_OPTIONS["pcc"]), key="pcc")
+ba_choice = st.sidebar.selectbox("Bacteria (ba)", list(DROPDOWN_OPTIONS["ba"]), key="ba")
+pe_choice = st.sidebar.selectbox("Pedal edema (pe)", list(DROPDOWN_OPTIONS["pe"]), key="pe")
 
 st.sidebar.markdown("---")
 
-wc = st.sidebar.number_input("White blood cell count (wc)", value=int(st.session_state.get("wc", 7500)), step=100)
-bgr = st.sidebar.number_input("Blood glucose random (bgr)", value=int(st.session_state.get("bgr", 90)), step=1)
+wc = st.sidebar.number_input("White blood cell count (wc)", min_value=0, step=100, key="wc")
+bgr = st.sidebar.number_input("Blood glucose random (bgr)", min_value=0, step=1, key="bgr")
 
 
 input_raw = {
     "age": age, "bp": bp, "sg": sg, "al": al, "su": su,
     "bgr": bgr, "bu": bu, "sc": sc, "sod": sod, "pot": pot,
     "hemo": hemo, "pcv": pcv, "wc": wc, "rc": rc,
-    
-    "rbc": None, "pc": None, "pcc": None, "ba": None,
-    "htn": None, "dm": None, "cad": None, "appet": None,
-    "pe": None, "ane": None
 }
-
-
-input_raw["rbc"] = DROPDOWN_MAPS["rbc"][rbc_choice]
-input_raw["pc"] = DROPDOWN_MAPS["pc"][pc_choice]
-input_raw["pcc"] = DROPDOWN_MAPS["pcc"][pcc_choice]
-input_raw["ba"] = DROPDOWN_MAPS["ba"][ba_choice]
-input_raw["htn"] = DROPDOWN_MAPS["htn"][htn_choice]
-input_raw["dm"] = DROPDOWN_MAPS["dm"][dm_choice]
-input_raw["cad"] = DROPDOWN_MAPS["cad"][cad_choice]
-input_raw["appet"] = DROPDOWN_MAPS["appet"][appet_choice]
-input_raw["pe"] = DROPDOWN_MAPS["pe"][pe_choice]
-input_raw["ane"] = DROPDOWN_MAPS["ane"][ane_choice]
+for _feat in DROPDOWN_OPTIONS:
+    input_raw[_feat] = encode_category(_feat, st.session_state[_feat])
 
 
 ordered_input = [input_raw[f] for f in FEATURE_NAMES]
@@ -218,6 +218,7 @@ with tabs[1]:
         fig = plt.figure(figsize=(10, 6))
         shap.plots.waterfall(exp, show=False)
         st.pyplot(fig)
+        plt.close(fig)
 
     st.markdown("**Interpretation tips:**")
     st.markdown("- Red / positive bars push the model toward CKD Positive.  Blue / negative bars push toward CKD Negative.")
@@ -232,14 +233,14 @@ with tabs[2]:
     with col1:
         summary_path = os.path.join(SHAP_DIR, "shap_summary.png")
         if os.path.exists(summary_path):
-            st.image(summary_path, use_container_width=True, caption="SHAP Summary")
+            st.image(summary_path, width="stretch", caption="SHAP Summary")
         else:
             st.info("Global SHAP summary not found. Run explainability.py to generate plots.")
 
     with col2:
         bar_path = os.path.join(SHAP_DIR, "shap_bar.png")
         if os.path.exists(bar_path):
-            st.image(bar_path, use_container_width=True, caption="SHAP Feature Importance (Bar Chart)")
+            st.image(bar_path, width="stretch", caption="SHAP Feature Importance (Bar Chart)")
         else:
             st.info("Global SHAP bar plot not found. Run explainability.py to generate plots.")
 
